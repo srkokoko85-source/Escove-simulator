@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dental Defender - 4 Minutos</title>
+    <style>
+        :root {
+            --bg-color: #f0f8ff;
+            --ui-panel: rgba(255, 255, 255, 0.9);
+            --accent: #00a8ff;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #222;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(to bottom, #ffafbd, #ffc3a0); /* Tons de boca/gengiva */
+            max-width: 100%;
+            max-height: 100%;
+            overflow: hidden;
+        }
+
+        /* Canvas para a boca e dentes */
+        #game-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        /* UI Superior */
+        #ui-top {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .stat-box {
+            background: var(--ui-panel);
+            padding: 10px 20px;
+            border-radius: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            font-weight: bold;
+            color: #333;
+            min-width: 120px;
+            text-align: center;
+        }
+
+        #timer { font-size: 1.5rem; color: #d63031; }
+        #score { font-size: 1.2rem; color: #0984e3; }
+
+        /* Barra de Ferramentas Lateral */
+        #toolbar {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 100;
+        }
+
+        .tool-btn {
+            width: 70px;
+            height: 70px;
+            background: white;
+            border: 4px solid #ddd;
+            border-radius: 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 30px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+        }
+
+        .tool-btn.active {
+            border-color: var(--accent);
+            transform: scale(1.1);
+            background: #e1f5fe;
+        }
+
+        .tool-label {
+            position: absolute;
+            right: 80px;
+            background: black;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .tool-btn:hover .tool-label { opacity: 1; }
+
+        /* Telas de Overlay */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 1000;
+            text-align: center;
+            padding: 20px;
+        }
+
+        button.start-btn {
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            background: #00b894;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 5px 15px rgba(0,184,148,0.4);
+        }
+
+        #health-bar-container {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60%;
+            height: 20px;
+            background: #555;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid white;
+        }
+
+        #health-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff7675, #55efc4);
+            transition: width 0.3s;
+        }
+
+        /* Custom Cursor */
+        #cursor-icon {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            width: 64px;
+            height: 64px;
+            transform: translate(-50%, -50%);
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui-top">
+        <div class="stat-box" id="timer-box">⏱️ <span id="timer">04:00</span></div>
+        <div class="stat-box" id="score-box">✨ <span id="score">0</span></div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="toolbar">
+        <div class="tool-btn active" data-tool="brush" title="Escova">
+            🪥
+            <span class="tool-label">Escova (Limpa Placa)</span>
+        </div>
+        <div class="tool-btn" data-tool="scraper" title="Limpador">
+            👅
+            <span class="tool-label">Limpador (Língua)</span>
+        </div>
+        <div class="tool-btn" data-tool="tweezer" title="Pinça">
+            ✂️
+            <span class="tool-label">Pinça (Bactérias)</span>
+        </div>
+    </div>
+
+    <div id="health-bar-container">
+        <div id="health-fill"></div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-screen" class="overlay">
+        <h1>BATTLE TEETH: 4 MINUTOS</h1>
+        <p>A higiene bucal é uma guerra! Sobreviva por 4 minutos.</p>
+        <ul style="text-align: left; max-width: 400px;">
+            <li>🪥 <b>Escova:</b> Esfregue os dentes sujos.</li>
+            <li>👅 <b>Limpador:</b> Limpe as manchas na língua.</li>
+            <li>✂️ <b>Pinça:</b> Clique nas bactérias e tártaros.</li>
+        </ul>
+        <button class="start-btn" onclick="startGame()">COMEÇAR MISSÃO</button>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="end-screen" class="overlay" style="display: none;">
+        <h1 id="end-title">FIM DE JOGO</h1>
+        <p id="end-message"></p>
+        <button class="start-btn" onclick="location.reload()">TENTAR NOVAMENTE</button>
+    </div>
+
+    <div id="cursor-icon">🪥</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const timerDisplay = document.getElementById('timer');
+    const scoreDisplay = document.getElementById('score');
+    const healthFill = document.getElementById('health-fill');
+    const cursorIcon = document.getElementById('cursor-icon');
+
+    // Game State
+    let gameState = 'start';
+    let score = 0;
+    let timeLeft = 240; // 4 minutos
+    let health = 100;
+    let currentTool = 'brush';
+    let lastTime = 0;
+
+    // Assets Mockups (Simple Drawings)
+    const teeth = [];
+    const bacteria = [];
+    const particles = [];
+    const tongueSpots = [];
+
+    // Tools Configuration
+    const tools = {
+        brush: { icon: '🪥', power: 1.5 },
+        scraper: { icon: '👅', power: 2.0 },
+        tweezer: { icon: '✂️', power: 10 }
+    };
+
+    function initGame() {
+        resize();
+        window.addEventListener('resize', resize);
+        
+        // Init Teeth
+        const toothCount = 10;
+        const spacing = canvas.width / (toothCount + 1);
+        
+        // Upper Teeth
+        for(let i=0; i<toothCount; i++) {
+            teeth.push(createTooth(spacing + (i * spacing), canvas.height * 0.3, true));
+        }
+        // Lower Teeth
+        for(let i=0; i<toothCount; i++) {
+            teeth.push(createTooth(spacing + (i * spacing), canvas.height * 0.7, false));
+        }
+
+        // Init Tongue Spots
+        for(let i=0; i<15; i++) {
+            tongueSpots.push({
+                x: canvas.width * 0.3 + Math.random() * (canvas.width * 0.4),
+                y: canvas.height * 0.45 + Math.random() * (canvas.height * 0.1),
+                size: 15 + Math.random() * 25,
+                opacity: 0.8,
+                cleaned: false
+            });
+        }
+    }
+
+    function createTooth(x, y, isUpper) {
+        return {
+            x, y,
+            w: 50,
+            h: 60,
+            isUpper,
+            dirt: Math.random() * 80 + 20, // 0 to 100
+            type: Math.random() > 0.8 ? 'rotten' : 'normal',
+            hp: 100
+        };
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+
+    // Input Handling
+    canvas.addEventListener('mousedown', handlePointerDown);
+    canvas.addEventListener('mousemove', handlePointerMove);
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        handlePointerDown(e.touches[0]);
+    }, {passive: false});
+    canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        handlePointerMove(e.touches[0]);
+    }, {passive: false});
+
+    let isPressing = false;
+
+    function handlePointerDown(e) {
+        if(gameState !== 'playing') return;
+        isPressing = true;
+        checkInteraction(e.clientX, e.clientY, true);
+    }
+
+    function handlePointerMove(e) {
+        cursorIcon.style.left = e.clientX + 'px';
+        cursorIcon.style.top = e.clientY + 'px';
+        if(isPressing) {
+            checkInteraction(e.clientX, e.clientY, false);
+        }
+    }
+
+    window.addEventListener('mouseup', () => isPressing = false);
+    window.addEventListener('touchend', () => isPressing = false);
+
+    function checkInteraction(x, y, isClick) {
+        if(currentTool === 'brush') {
+            teeth.forEach(t => {
+                const dist = Math.hypot(t.x - x, t.y - y);
+                if(dist < 50 && t.dirt > 0) {
+                    t.dirt -= 0.5;
+                    score += 1;
+                    spawnParticle(x, y, '#fff');
+                }
+            });
+        }
+
+        if(currentTool === 'scraper') {
+            tongueSpots.forEach(s => {
+                const dist = Math.hypot(s.x - x, s.y - y);
+                if(dist < s.size && !s.cleaned) {
+                    s.opacity -= 0.02;
+                    if(s.opacity <= 0) {
+                        s.cleaned = true;
+                        score += 50;
+                    }
+                    spawnParticle(x, y, '#f7f1e3');
+                }
+            });
+        }
+
+        if(currentTool === 'tweezer' && isClick) {
+            for(let i = bacteria.length - 1; i >= 0; i--) {
+                const b = bacteria[i];
+                const dist = Math.hypot(b.x - x, b.y - y);
+                if(dist < b.size + 10) {
+                    bacteria.splice(i, 1);
+                    score += 200;
+                    spawnParticle(x, y, b.color, 15);
+                }
+            }
+        }
+    }
+
+    // Tool Selection
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            currentTool = btn.dataset.tool;
+            cursorIcon.innerHTML = tools[currentTool].icon;
+        });
+    });
+
+    function spawnBacteria() {
+        if(gameState !== 'playing') return;
+        const types = [
+            { name: 'bixo', color: '#6ab04c', size: 20, speed: 2 },
+            { name: 'carie', color: '#2f3640', size: 15, speed: 4 },
+            { name: 'tartaro', color: '#f9ca24', size: 25, speed: 1 }
+        ];
+        const type = types[Math.floor(Math.random() * types.length)];
+        
+        bacteria.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            vx: (Math.random() - 0.5) * type.speed,
+            vy: (Math.random() - 0.5) * type.speed,
+            ...type
+        });
+
+        setTimeout(spawnBacteria, 2000 - (240 - timeLeft)*5); // Fica mais difícil com o tempo
+    }
+
+    function spawnParticle(x, y, color, count = 3) {
+        for(let i=0; i<count; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 5,
+                vy: (Math.random() - 0.5) * 5,
+                life: 1.0,
+                color
+            });
+        }
+    }
+
+    function startGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        cursorIcon.style.display = 'block';
+        gameState = 'playing';
+        initGame();
+        spawnBacteria();
+        requestAnimationFrame(gameLoop);
+        
+        setInterval(() => {
+            if(gameState === 'playing') {
+                timeLeft--;
+                updateUI();
+                if(timeLeft <= 0) endGame(true);
+            }
+        }, 1000);
+    }
+
+    function updateUI() {
+        const mins = Math.floor(timeLeft / 60);
+        const secs = timeLeft % 60;
+        timerDisplay.innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        scoreDisplay.innerText = Math.floor(score);
+        healthFill.style.width = health + '%';
+        
+        if(health <= 0) endGame(false);
+    }
+
+    function endGame(win) {
+        gameState = 'end';
+        document.getElementById('end-screen').style.display = 'flex';
+        document.getElementById('end-title').innerText = win ? 'VITÓRIA! DENTES BRILHANDO!' : 'BOCA PODRE! VOCÊ PERDEU!';
+        document.getElementById('end-message').innerText = `Pontuação Final: ${Math.floor(score)}`;
+        cursorIcon.style.display = 'none';
+    }
+
+    function gameLoop(timestamp) {
+        if(gameState !== 'playing') return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Tongue
+        ctx.fillStyle = '#ff7979';
+        ctx.beginPath();
+        ctx.ellipse(canvas.width/2, canvas.height/2, canvas.width * 0.3, canvas.height * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Draw Tongue Spots
+        tongueSpots.forEach(s => {
+            if(!s.cleaned) {
+                ctx.fillStyle = `rgba(247, 241, 227, ${s.opacity})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI*2);
+                ctx.fill();
+            }
+        });
+
+        // Draw Teeth
+        teeth.forEach(t => {
+            // Tooth Shape
+            ctx.fillStyle = t.type === 'rotten' ? '#dcdde1' : '#fff';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = 'rgba(0,0,0,0.1)';
+            
+            const r = 10;
+            ctx.beginPath();
+            ctx.roundRect(t.x - t.w/2, t.y - t.h/2, t.w, t.h, r);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Dirt Overlay
+            if(t.dirt > 0) {
+                ctx.fillStyle = t.type === 'rotten' ? `rgba(47, 54, 64, ${t.dirt/100})` : `rgba(241, 196, 15, ${t.dirt/100})`;
+                ctx.beginPath();
+                ctx.roundRect(t.x - t.w/2, t.y - t.h/2, t.w, t.h, r);
+                ctx.fill();
+            }
+
+            // Rotten Indicator
+            if(t.type === 'rotten' && t.dirt > 50) {
+                health -= 0.005; // Dentes podres tiram vida
+                ctx.strokeStyle = 'red';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        });
+
+        // Draw Bacteria
+        bacteria.forEach((b, index) => {
+            b.x += b.vx;
+            b.y += b.vy;
+
+            // Bounce
+            if(b.x < 0 || b.x > canvas.width) b.vx *= -1;
+            if(b.y < 0 || b.y > canvas.height) b.vy *= -1;
+
+            // Damage Health
+            health -= 0.02;
+
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.size + Math.sin(timestamp/100)*3, 0, Math.PI*2);
+            ctx.fill();
+            
+            // Olhos da bactéria
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(b.x-5, b.y-5, 3, 0, Math.PI*2);
+            ctx.arc(b.x+5, b.y-5, 3, 0, Math.PI*2);
+            ctx.fill();
+        });
+
+        // Draw Particles
+        for(let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if(p.life <= 0) {
+                particles.splice(i, 1);
+                continue;
+            }
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
+
